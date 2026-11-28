@@ -5,7 +5,7 @@ import { loadEndings, endingsReady, endings, frameOf, topicBlocks, assocOf, expa
 import { loadPunch, punchReady, punchStress, marked, punOf, turnsOf, candidates, leadWords } from './punch.js';
 import { onHum, loadTakes, takes, takeBy, takesOf, putTake, dropTake, fileOf, startRec, stopRec, recOn, recState, recSupported, onRecAuto, playing, playPos, warm, togglePlay, setLoop, stopPlay, seek, beats } from './hum.js';
 import { onBeat, beatState, beatPhase, beatPos, beatDur, stopBeat, startMetro, startBeat, holdBeat, wakeBeat, seekBeat, setBpm, setVol, setClick, setWood, WOODS, tap, tapReset } from './beat.js';
-const VERSION = '2.1.1';
+const VERSION = '2.1.2';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -279,7 +279,7 @@ function autoTags(lines){
 let TOOLS_SIG = ''; let stripT; const STRIP = { key:'', items:[] };
 function scheduleStrip(){ clearTimeout(stripT); stripT = setTimeout(drawStrip, 220); }
 const SD = new Map();
-function stripData(t){ const key = [t.id, t.lines.map(l => l.t).join('\n'), S.cur, t.tagOn, t.tagFrag, R.ready, D.ready, endingsReady(), sensesReady(), STOCK.length, D.fav.size].join('\u0001');
+function stripData(t){ const key = [t.id, t.lines.map(l => l.t).join('\n'), S.cur, t.tagOn, t.tagFrag, R.ready, D.ready, endingsReady(), sensesReady(), STOCK.length, D.fav.size, R.sv || 0].join('\u0001');
   if (SD.has(key)) return SD.get(key); const d = stripData0(t); SD.set(key, d); if (SD.size > 40) SD.delete(SD.keys().next().value); return d; }
 function stripData0(t){
   const L = t.lines, i = Math.min(S.cur, L.length - 1), cur = i >= 0 ? L[i].t : '', [a, b] = i >= 0 ? fragOf(L, i) : [0, -1];
@@ -307,8 +307,8 @@ const NAMES = new Set([1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 13, 14, 21, 22, 23, 24, 2
 const insertForm = c => { const h = headOf(c.word); return /^[А-ЯЁ][а-яё-]+( [а-яё-]+)*$/.test(h) && !NAMES.has(c.b) ? h.toLowerCase() : h; };
 function drawStrip(){ const el = $('#strip'), t = T(); if (!el || !t) return; const ta = $('#ta'); if (ta && document.activeElement === ta && ta.selectionStart !== ta.selectionEnd) return; const d = stripData(t); STRIP.items = d.items;
   const here = tagsHere(t), on = activeTag(t), tb = $('#tagbar'), bar = here.length || on;
-  if (tb) { tb.innerHTML = bar ? here.map(x => '<button class="tag t' + x.n + (x.on ? ' on' : '') + '" data-act="tagon" data-v="' + esc(x.on ? on.w : x.w) + '"><b>' + x.k + '</b>' + esc(x.on ? on.w : x.w) + (x.on ? ' <b>×</b>' : '') + '</button>').join('') + '<button class="tag plus" data-act="tags">другое слово ✎</button>' : ''; tb.style.display = bar ? '' : 'none'; }
-  el.innerHTML = (bar ? '' : d.word ? '<button class="tag auto on" data-act="tags">к «' + esc(d.word) + '» ✎</button>' : t.lines.some(l => l.t.trim()) ? '<button class="tag auto" data-act="tags">рифма к… ✎</button>' : '') + d.items.map((x, k) => '<button class="sug' + (x.kind === 'd' || x.kind === 'rd' ? ' d' : x.kind === 's' ? ' s' : '') + (x.ci !== null && x.ci !== undefined ? ' has' : '') + '" data-act="sug" data-k="' + x.kind + '" data-v="' + k + '" data-hold="' + (x.ci !== null && x.ci !== undefined ? D.cards[x.ci].id : '') + '" data-w="' + esc(x.w) + '">' + esc(x.w) + '</button>').join('');
+  if (tb) { tb.innerHTML = bar ? here.map(x => '<button class="tag t' + x.n + (x.on ? ' on' : '') + '" data-act="tagon" data-v="' + esc(x.on ? on.w : x.w) + '"><b>' + x.k + '</b>' + esc(x.on ? on.w : x.w) + (x.on ? ' <b>×</b>' : '') + '</button>' + (x.on ? homoChips(on.w) : '')).join('') + '<button class="tag plus" data-act="tags">другое слово ✎</button>' : ''; tb.style.display = bar ? '' : 'none'; }
+  el.innerHTML = (bar ? '' : d.word ? '<button class="tag auto on" data-act="tags">к «' + esc(d.word) + '» ✎</button>' + homoChips(d.word) : t.lines.some(l => l.t.trim()) ? '<button class="tag auto" data-act="tags">рифма к… ✎</button>' : '') + d.items.map((x, k) => '<button class="sug' + (x.kind === 'd' || x.kind === 'rd' ? ' d' : x.kind === 's' ? ' s' : '') + (x.ci !== null && x.ci !== undefined ? ' has' : '') + '" data-act="sug" data-k="' + x.kind + '" data-v="' + k + '" data-hold="' + (x.ci !== null && x.ci !== undefined ? D.cards[x.ci].id : '') + '" data-w="' + esc(x.w) + '">' + esc(x.w) + '</button>').join('');
   el.style.display = d.items.length ? '' : 'none'; }
 // вставка слова туда, где курсор; рифма на пустой строке встаёт концом, курсор — перед ней
 function insertWord(w, asEnd){
@@ -540,6 +540,7 @@ function renderSheet(){
     else if (d.rtab === 'nr') list = '<div class="chips">' + (nr.length ? nr.map(chip).join('') : '<span class="muted">нет</span>') + '</div>';
     else list = '<div class="chips">' + (ee.length + en.length ? ee.map(echip).join('') + en.map(echip).join('') : '<span class="muted">нет</span>') + '</div>';
     L.innerHTML = sheet('Рифмы к «' + esc(d.w) + '»', 'тап — конец следующей строки, зажми — карточка слова',
+      (!lat && homoOf(d.w) ? '<div class="stressrow">два ударения: ' + homoOf(d.w).map(si => '<button class="tag hs' + (si === d.si ? ' on' : '') + '" data-act="hstress" data-w="' + esc(d.w) + '" data-v="' + si + '">' + esc(accent(d.w, si)) + '</button>').join('') + '</div>' : '') +
       '<div class="stressrow">' + (lat ? 'звучит: ' : 'ударение: ') + stressRow + '</div>' +
       (!lat ? '' : d.psay ? '<div class="row" style="margin-top:8px"><input class="f" id="psay" value="' + esc(so.s) + '" style="flex:1;margin:0"><button class="btn main" data-act="psaydone">Готово</button></div>' :
         '<div class="row" style="margin-top:8px"><button class="btn" data-act="psay">' + (so.src === 'guess' ? 'слова нет в базе, звучание угадал — поправить' : 'звучит не так — поправить') + '</button></div>') +
@@ -910,7 +911,9 @@ function act(a, v, el){
     case 'delline': t.lines.splice(S.cur, 1); S.cur = Math.max(0, S.cur - 1); save(t); closeSheet(); break;
     case 'deltext': S.sheet = 'confirmdel'; renderSheet(); break;
     case 'deltextyes': delText(t.id); S.sheet = null; S.view = 'home'; S.tab = S.back || 'write'; render(); toast('Текст удалён'); break;
-    case 'rsi': S.sd.si = +v; if (isLat(S.sd.w)) setPron(S.sd.w, soundOf(S.sd.w).s, +v); renderSheet(); break;
+    case 'rsi': S.sd.si = +v; if (isLat(S.sd.w)) setPron(S.sd.w, soundOf(S.sd.w).s, +v); else if (homoOf(S.sd.w) && homoOf(S.sd.w).includes(+v)) { RUS[S.sd.w] = +v; kvSet('rustress', RUS); R.sv = (R.sv || 0) + 1; } renderSheet(); break;
+    case 'hstress': { const w = el.dataset.w; RUS[w] = +v; kvSet('rustress', RUS); R.sv = (R.sv || 0) + 1; const m = $('#mir'); if (m) { m.innerHTML = ''; drawMirror(); }
+      if (S.sheet === 'rhyme' && S.sd.w === w) { S.sd.si = +v; S.sd.mean = null; renderSheet(); } else drawStrip(); break; }
     case 'psay': S.sd.psay = true; renderSheet(); { const i = $('#psay'); if (i) { i.focus(); i.select(); } } break;
     case 'psaydone': { const x = ($('#psay').value || '').toLowerCase().replace(/[^а-яё-]/g, ''); S.sd.psay = false;
       if (syl(x)) { const si = guessStress(x); setPron(S.sd.w, x, si); S.sd.si = si; toast('Запомнил: ' + S.sd.w + ' — ' + x); } else toast('Напиши русскими буквами, как слышишь');
@@ -1290,7 +1293,7 @@ function loadRhymes(){
   if (R.loading) return R.loading;
   R.loading = (async () => {
     const [txt, ds, , en, pron] = await Promise.all([fetch('data/rhymes.txt').then(r => r.text()), fetch('data/dict-stress.json').then(r => r.json()), loadDict(), fetch('data/english.txt').then(r => r.ok ? r.text() : '').catch(() => ''), kvGet('pron')]);
-    R.pron = pron || {}; const snd = new Set();
+    R.pron = pron || {}; RUS = (await kvGet('rustress')) || {}; const snd = new Set();
     en.split(/\r?\n/).forEach((line, i) => { const [w, p] = line.split('\t'); if (!p) return; const si = p.indexOf('^'), s = p.replace('^', ''); R.engBy.set(w, { s, si });
       if (i >= ENG_TOP || w.length < 2 || snd.has(p)) return; snd.add(p); const tl = tail(s, si), sk = skelOf(tl), k = R.eng.push({ w, s, si, tl, sk }) - 1;
       (R.engKey.get(tl) || R.engKey.set(tl, []).get(tl)).push(k); (R.engSkel.get(sk) || R.engSkel.set(sk, []).get(sk)).push(k); });
@@ -1306,6 +1309,7 @@ function loadRhymes(){
 }
 function guessStress(w){
   if (HINTS.has(w)) return HINTS.get(w);
+  if (RUS[w] !== undefined && homoOf(w)) return RUS[w];
   if (R.byWord.has(w)) return R.byWord.get(w);
   const we = w.replace(/ё/g, 'е'); if (R.byWord.has(we)) return R.byWord.get(we);
   const ps = punchStress(w); if (ps !== undefined) return ps;
@@ -1368,6 +1372,12 @@ function findRhymes(w, si, like){
 }
 // заглавная гласная внутри слова — ударение: «фЭйм», «сЕмь»
 const HINTS = new Map();
+// слова с двумя ударениями («кра́я / края́»): приложение не угадывает молча, а даёт выбрать; выбор запоминается
+const HOMO = new Map('крАя/краЯ рУки/рукИ стрЕлки/стрелкИ зАмок/замОк мУка/мукА слОва/словА дОма/домА мОря/морЯ лЕса/лесА снЕга/снегА бЕрега/берегА гОрода/городА гОлоса/голосА вОлны/волнЫ Окна/окнА пИсьма/письмА зЕркала/зеркалА Облака/облакА Острова/островА дЕла/делА тЕла/телА мЕста/местА лИца/лицА чИсла/числА стЕны/стенЫ зИмы/зимЫ вЕсны/веснЫ сОсны/соснЫ трУбы/трубЫ гОры/горЫ рЕки/рекИ дУши/душИ стрАны/странЫ звЕзды/звездЫ слЕзы/слезЫ крУжки/кружкИ пИли/пилИ плАчу/плачУ стОит/стоИт пАрить/парИть пОлки/полкИ Атлас/атлАс Орган/оргАн бЕлки/белкИ Уже/ужЕ Ирис/ирИс хлОпок/хлопОк засЫпать/засыпАть крУгом/кругОм мОю/моЮ брОня/бронЯ прОпасть/пропАсть прОклятый/проклЯтый вИна/винА вОды/водЫ трАвы/травЫ жЕны/женЫ сЕстры/сестрЫ цЕны/ценЫ стрЕлы/стрелЫ Иглы/иглЫ свЕчи/свечИ бЕга/бегА дУхи/духИ пАры/парЫ вЕрхом/верхОм сОрок/сорОк Отзыв/отзЫв заплАчу/заплачУ насыпАть/насЫпать сУши/сушИ'.split(' ').map(p => { const fs = p.split('/'); return [fs[0].toLowerCase(), fs.map(f => [...f].findIndex(c => c !== c.toLowerCase()))]; }));
+const homoOf = w => !w || /ё/.test(w) ? null : HOMO.get(w) || null;
+const accent = (w, si) => w.slice(0, si + 1) + '\u0301' + w.slice(si + 1);
+let RUS = {};
+const homoChips = w => { const h = homoOf(w); if (!h) return ''; const cur = guessStress(w); return h.map(si => '<button class="tag hs' + (si === cur ? ' on' : '') + '" data-act="hstress" data-w="' + esc(w) + '" data-v="' + si + '">' + esc(accent(w, si)) + '</button>').join(''); };
 // сокращения большими буквами читаем по буквам: DM — «ди-эм»
 const LET = { A:'эй', B:'би', C:'си', D:'ди', E:'и', F:'эф', G:'джи', H:'эйч', I:'ай', J:'джей', K:'кей', L:'эл', M:'эм', N:'эн', O:'оу', P:'пи', Q:'кью', R:'ар', S:'эс', T:'ти', U:'ю', V:'ви', W:'дабл-ю', X:'экс', Y:'уай', Z:'зи' }, ABBR = new Map();
 function hintOf(raw){ if (/^[A-Z]{2,4}$/.test(raw)) { const ls = [...raw].map(c => LET[c]), pre = ls.slice(0, -1).join(''), last = ls[ls.length - 1]; ABBR.set(raw.toLowerCase(), { s:pre + last, si:pre.length + [...last].findIndex(c => VS.includes(c)) }); return; }
