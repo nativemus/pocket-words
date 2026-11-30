@@ -285,6 +285,8 @@ textarea.notes{grid-area:1/1;width:100%;overflow-wrap:break-word}
 .t3{background:rgba(90,210,140,.22) !important;color:#6fdc9c !important}
 .tag.auto,.tag.plus{color:var(--muted);font-weight:500}
 .tag.auto.on{color:var(--ink);border-color:#48484a}
+#mir i.ad{font-style:normal;background:rgba(255,255,255,.14);border-radius:6px;box-shadow:0 0 0 2px rgba(255,255,255,.08)}
+#mir.off i.ad{background:none;box-shadow:none}
 #mir u{text-decoration-line:underline;text-decoration-thickness:3px;text-underline-offset:5px;-webkit-text-decoration-line:underline;-webkit-text-decoration-style:solid;text-decoration-skip-ink:none;-webkit-text-decoration-skip:none}
 #mir u.un{text-decoration-style:dotted;-webkit-text-decoration-style:dotted}
 #mir u.u0{text-decoration-color:#f5c542;-webkit-text-decoration-color:#f5c542}

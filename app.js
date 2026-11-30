@@ -5,7 +5,7 @@ import { loadEndings, endingsReady, endings, frameOf, topicBlocks, assocOf, expa
 import { loadPunch, punchReady, punchStress, marked, punOf, turnsOf, candidates, leadWords } from './punch.js';
 import { onHum, loadTakes, takes, takeBy, takesOf, putTake, dropTake, fileOf, startRec, stopRec, recOn, recState, recSupported, onRecAuto, playing, playPos, warm, togglePlay, setLoop, stopPlay, seek, beats } from './hum.js';
 import { onBeat, beatState, beatPhase, beatPos, beatDur, stopBeat, startMetro, startBeat, holdBeat, wakeBeat, seekBeat, setBpm, setVol, setClick, setWood, WOODS, tap, tapReset } from './beat.js';
-const VERSION = '2.1.2';
+const VERSION = '2.1.3';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -178,12 +178,12 @@ function drawMirror(){ const m = $('#mir'), t = T(); if (!m || !t) return;
   const L = $('#ta').value.split('\n').map(x => ({ t:x })); const FR = [], tw = t.tagOn || '', tf = t.tagFrag || 0;
   const TG = { sig:i => TG.forLine(i).map(x => x.k + x.w).join(), forLine:i => { const [a, b] = fragOf(L, i); const key = a; if (!FR[key]) { const g = autoTags(L.slice(a, b + 1).map(x => x.t)); FR[key] = tw && R.ready && fragNo(L, a) === tf ? withTarget(g, tw) : g; } return FR[key]; } };
   const rk = i => { const l = t.lines[i]; return l && l.taps ? '|' + l.taps.length + (l.strong || []).join() : ''; };
-  L.forEach((l, i) => { let d = m.children[i]; if (!d) { d = document.createElement('div'); m.appendChild(d); } if (d.dataset.t !== l.t + '|' + TG.sig(i) + rk(i)) { d.dataset.t = l.t + '|' + TG.sig(i) + rk(i); const tg = TG.forLine(i), tl = t.lines[i], rl = tl && tl.taps && tl.t === l.t ? '<div class="rl">' + lineHTML(tl) + '</div>' : ''; if (tg.length || rl || l.t.search(LONG) >= 0) d.innerHTML = markLine(l.t, tg) + rl; else d.textContent = l.t; } d.className = isSep(L, i) ? 'sep' : ''; });
+  L.forEach((l, i) => { let d = m.children[i]; if (!d) { d = document.createElement('div'); m.appendChild(d); } if (d.dataset.t !== l.t + '|' + TG.sig(i) + rk(i)) { d.dataset.t = l.t + '|' + TG.sig(i) + rk(i); const tg = TG.forLine(i), tl = t.lines[i], rl = tl && tl.taps && tl.t === l.t ? '<div class="rl">' + lineHTML(tl) + '</div>' : ''; if (tg.length || rl || l.t.search(LONG) >= 0 || l.t.includes('(')) d.innerHTML = markLine(l.t, tg) + rl; else d.textContent = l.t; } d.className = isSep(L, i) ? 'sep' : ''; });
   while (m.children.length > L.length) m.lastChild.remove();
   const hints = fragHints(L); [...m.children].forEach((d, i) => { const h = hints.get(i + 1) || ''; if ((d.dataset.hint || '') !== h) { if (h) d.dataset.hint = h; else delete d.dataset.hint; } });
   matchMirror(m, $('#ta')); drawGutter(t, m); }
 // слева от строки — сколько в ней слогов; у разделителя — меню куска
-const lineSyl = s => (String(s).match(/[А-Яа-яЁё]+(?:-[А-Яа-яЁё]+)*|[A-Za-z][A-Za-z'’]*/g) || []).reduce((n, raw) => { hintOf(raw); const w = plain(raw.toLowerCase().replace(/’/g, "'")); return n + (isLat(w) ? (R.ready ? sylS(soundOf(w).s) : 0) : syl(w)); }, 0);
+const lineSyl = s => (noAd(s).match(/[А-Яа-яЁё]+(?:-[А-Яа-яЁё]+)*|[A-Za-z][A-Za-z'’]*/g) || []).reduce((n, raw) => { hintOf(raw); const w = plain(raw.toLowerCase().replace(/’/g, "'")); return n + (isLat(w) ? (R.ready ? sylS(soundOf(w).s) : 0) : syl(w)); }, 0);
 function drawGutter(t, m){ const g = $('#gut'); if (!g) return; let h = '';
   [...m.children].forEach((d, i) => { const l = t.lines[i]; const top = d.offsetTop;
     if (d.className === 'sep') { h += '<button class="gs" style="top:' + (top - 4) + 'px" data-act="fragat" data-v="' + (i + 1) + '">⋯</button>'; return; }
@@ -261,17 +261,19 @@ const LONG = /([аеёиоуыэюяaeiouy])(?:-+\1)+|([а-яёa-z])\2{2,}/gi;
 const longHTML = raw => { let out = '', at = 0; for (const m of raw.matchAll(LONG)) { out += esc(raw.slice(at, m.index)) + '<s class="lg">' + esc(m[0]) + '</s>'; at = m.index + m[0].length; } return out + esc(raw.slice(at)); };
 // чистый текст: без растяжек и без ударений заглавной
 const cleanText = s => String(s).replace(/[А-Яа-яЁё]+(?:-[А-Яа-яЁё]+)*/g, w => { const p = plain(w); return p.length > 1 && p !== p.toUpperCase() ? p[0] + p.slice(1).toLowerCase() : p; });
+// адлибы — в скобках, в конце строки или посередине: «(воу)», «(ха-ха-ха)». Для рифмы и слогов их нет
+const AD = /\([^()]*\)|\([^()]*$/g, noAd = s => String(s).replace(AD, m => ' '.repeat(m.length)), adText = s => String(s).replace(AD, ' ').replace(/\s{2,}/g, ' ').trim();
 function markLine(text, tags){
-  const re = /[А-Яа-яЁё]+(?:-[А-Яа-яЁё]+)*|[A-Za-z][A-Za-z'’]*/g; let m, out = '', at = 0; const all = [...text.matchAll(re)];
-  all.forEach((mm, k) => { const raw = mm[0], w = plain(raw.toLowerCase().replace(/’/g, "'")), inner = k < all.length - 1 && !/^\s*[,.;:!?…—–)]/.test(text.slice(mm.index + raw.length)); let cls = '';
+  const re = /[А-Яа-яЁё]+(?:-[А-Яа-яЁё]+)*|[A-Za-z][A-Za-z'’]*/g; let m, out = '', at = 0; const bare = noAd(text), all = [...bare.matchAll(re)];
+  all.forEach((mm, k) => { const raw = mm[0], w = plain(raw.toLowerCase().replace(/’/g, "'")), inner = k < all.length - 1 && !/^\s*[,.;:!?…—–)]/.test(bare.slice(mm.index + raw.length)); let cls = '';
     if (w.length > 1) { hintOf(raw); for (const g of tags) { if (g.w === w) { cls = 'u' + g.n + ' ux'; break; } }
       if (!cls && (w.length > 2 || !inner) && !(inner && STOPW.has(w))) { const so = soundOf(w); if (so.src !== 'guess' || !inner) { const x = tail(so.s, so.si); let best = 0; for (const g of tags) { const r = rhymeKind(g.tl, g.sk, x, inner); if (r > best) { best = r; cls = 'u' + g.n + (r === 2 ? ' ux' : ' un'); } } } } }
     out += esc(text.slice(at, mm.index)) + (cls ? '<u class="' + cls + '">' + longHTML(raw) + '</u>' : longHTML(raw)); at = mm.index + raw.length; });
-  return out + esc(text.slice(at)); }
+  out += esc(text.slice(at)); return text.includes('(') ? out.replace(AD, x => '<i class="ad">' + x + '</i>') : out; }
 // без меток: сами находим, какие концы строк (и слова перед запятой) рифмуются между собой
 function autoTags(lines){
   if (!R.ready) return []; const ends = [];
-  lines.forEach(text => { const all = [...text.matchAll(/[А-Яа-яЁё]+(?:-[А-Яа-яЁё]+)*|[A-Za-z][A-Za-z'’]*/g)]; all.forEach((mm, k) => { const raw = mm[0]; if (k < all.length - 1 && !/^\s*[,.;:!?…—–)]/.test(text.slice(mm.index + raw.length))) return;
+  lines.forEach(text0 => { const text = noAd(text0), all = [...text.matchAll(/[А-Яа-яЁё]+(?:-[А-Яа-яЁё]+)*|[A-Za-z][A-Za-z'’]*/g)]; all.forEach((mm, k) => { const raw = mm[0]; if (k < all.length - 1 && !/^\s*[,.;:!?…—–)]/.test(text.slice(mm.index + raw.length))) return;
     const w = plain(raw.toLowerCase().replace(/’/g, "'")); if (w.length < 2 || (k < all.length - 1 && STOPW.has(w))) return; hintOf(raw); ends.push({ w, ...tagSound(w) }); }); });
   const groups = [], taken = new Set(), pass = need => ends.forEach((e, i) => { if (taken.has(i) || groups.length >= 4) return; const mem = ends.map((x, j) => j).filter(j => j !== i && !taken.has(j) && (ends[j].w !== e.w ? rhymeKind(e.tl, e.sk, ends[j].tl, false) >= need : need === 2)); if (!mem.length) return; [i, ...mem].forEach(j => taken.add(j)); groups.push(e); });
   pass(2); pass(1);
@@ -282,7 +284,7 @@ const SD = new Map();
 function stripData(t){ const key = [t.id, t.lines.map(l => l.t).join('\n'), S.cur, t.tagOn, t.tagFrag, R.ready, D.ready, endingsReady(), sensesReady(), STOCK.length, D.fav.size, R.sv || 0].join('\u0001');
   if (SD.has(key)) return SD.get(key); const d = stripData0(t); SD.set(key, d); if (SD.size > 40) SD.delete(SD.keys().next().value); return d; }
 function stripData0(t){
-  const L = t.lines, i = Math.min(S.cur, L.length - 1), cur = i >= 0 ? L[i].t : '', [a, b] = i >= 0 ? fragOf(L, i) : [0, -1];
+  const L = t.lines, i = Math.min(S.cur, L.length - 1), cur = i >= 0 ? noAd(L[i].t).trimEnd() : '', [a, b] = i >= 0 ? fragOf(L, i) : [0, -1];
   let prev = null; for (let j = i - 1; j >= a; j--) if (L[j].t.trim() && !goalOf(L[j])) { prev = L[j]; break; }
   const empty = !cur.trim(), open = !empty && endingsReady() && frameOf(cur).kind !== 'open', target = prev || (empty || open ? null : L[i]);
   const about = L.slice(a, b + 1).map(x => x.t).join(' ') || t.thoughts.join(' ');
@@ -639,7 +641,7 @@ function renderSheet(){
       '<div class="grid6"><button class="big" data-act="sheet" data-v="why">Почему?<small>вопрос к строке</small></button><button class="big" data-act="sheet" data-v="zahod">Заход<small>начало строки</small></button><button class="big" data-act="sheet" data-v="rhythm"' + (can ? '' : ' disabled') + '>Ритм<small>отстучать строку</small></button><button class="big" data-act="starmore"' + (l.t ? '' : ' disabled') + '>' + (l.star ? '★ Годное' : '☆ Годное') + '<small>отметить строку</small></button>' +
       '<button class="big" data-act="sheet" data-v="ask">Спросить у ИИ<small>готовый запрос</small></button><button class="big" data-act="beatopen">Бит и метроном<small>темп, бит под текстом</small></button><button class="big" data-act="fragcur">Мысль<small>двигать, склеить, в запас</small></button></div>'); }
   else if (k === 'menu') L.innerHTML = sheet(esc(titleOf(t)), '',
-      '<button class="btn big" data-act="copytext">Скопировать весь текст</button>' + (t.lines.some(l => cleanText(l.t) !== l.t) ? '<button class="btn big" data-act="copyclean">Скопировать чисто, без растяжек и ударений</button>' : '') + '<button class="btn big" data-act="pin" data-v="' + t.id + '">' + (t.pinned ? 'Открепить' : 'Закрепить наверху') + '</button><button class="btn big" data-act="new">＋ Новый текст</button>' +
+      '<button class="btn big" data-act="copytext">Скопировать весь текст</button>' + (t.lines.some(l => l.t.includes('(')) ? '<button class="btn big" data-act="copynoad">Скопировать без адлибов</button>' : '') + (t.lines.some(l => cleanText(l.t) !== l.t) ? '<button class="btn big" data-act="copyclean">Скопировать чисто, без растяжек и ударений</button>' : '') + '<button class="btn big" data-act="pin" data-v="' + t.id + '">' + (t.pinned ? 'Открепить' : 'Закрепить наверху') + '</button><button class="btn big" data-act="new">＋ Новый текст</button>' +
       (curLine() ? '<button class="btn big" data-act="delline">Удалить строку ' + (S.cur + 1) + '</button>' : '') + '<button class="btn big danger" data-act="deltext">Удалить текст</button>');
   else if (k === 'gtest') { const o = S.sd.out || [], avg = g => { const x = o.filter(r => r.g === g); return { fps:Math.round(x.reduce((a, r) => a + r.fps, 0) / x.length), jank:Math.round(x.reduce((a, r) => a + r.jank, 0) / x.length), worst:Math.max(...x.map(r => r.worst)) }; }, a = avg(true), b = avg(false);
     const row = (n, r) => '<div class="set"><div class="h">' + n + '</div><div class="m">' + r.fps + ' кадров в секунду · рывков за прокрутку: ' + r.jank + ' · самый долгий кадр ' + r.worst + ' мс</div></div>';
@@ -928,6 +930,7 @@ function act(a, v, el){
     case 'tags': if (document.activeElement === $('#ta')) { S.caret = $('#ta').selectionStart; S.refocus = true; document.activeElement.blur(); } S.sheet = 'tags'; S.sd = {}; renderSheet(); break;
     case 'tagon': setTarget(t, v); if ($('#mir')) drawMirror(); drawStrip(); break;
     case 'tagword': case 'tagown': { const w = a === 'tagown' ? lastWordOf($('#tagown').value || '') : v; if (!w) { toast('Впиши слово'); break; } setTarget(t, w); closeSheet(); break; }
+    case 'copynoad': copyText(t.lines.filter(l => adText(l.t)).map(l => adText(l.t)).join('\n')).then(ok => toast(ok ? 'Скопировано без адлибов' : 'Не скопировалось')); break;
     case 'copyclean': copyText(t.lines.filter(l => l.t).map(l => cleanText(l.t)).join('\n')).then(ok => toast(ok ? 'Скопировано без растяжек' : 'Не скопировалось')); break;
     case 'pmore': S.sd.seed = 1 + Math.floor(Math.random() * 99999); S.sd.list = null; renderSheet(); break;
     case 'pword': case 'pown': { const w = a === 'pown' ? lastWordOf($('#pown').value || '') : v; if (!w) { toast('Впиши слово'); break; } S.sd = { seed:S.sd.seed, list:S.sd.list, w, a:0 }; renderSheet(); { const sb = document.querySelector('.sheet .sb'); if (sb) sb.scrollTop = 0; } break; }
@@ -1382,7 +1385,7 @@ const homoChips = w => { const h = homoOf(w); if (!h) return ''; const cur = gue
 const LET = { A:'эй', B:'би', C:'си', D:'ди', E:'и', F:'эф', G:'джи', H:'эйч', I:'ай', J:'джей', K:'кей', L:'эл', M:'эм', N:'эн', O:'оу', P:'пи', Q:'кью', R:'ар', S:'эс', T:'ти', U:'ю', V:'ви', W:'дабл-ю', X:'экс', Y:'уай', Z:'зи' }, ABBR = new Map();
 function hintOf(raw){ if (/^[A-Z]{2,4}$/.test(raw)) { const ls = [...raw].map(c => LET[c]), pre = ls.slice(0, -1).join(''), last = ls[ls.length - 1]; ABBR.set(raw.toLowerCase(), { s:pre + last, si:pre.length + [...last].findIndex(c => VS.includes(c)) }); return; }
   if (!/[а-яё]/.test(raw) || !/.[АЕЁИОУЫЭЮЯ]/.test(raw)) return; const p = plain(raw), k = [...p].findIndex((c, i) => i > 0 && 'АЕЁИОУЫЭЮЯ'.includes(c)); if (k > 0) HINTS.set(p.toLowerCase(), k); }
-function lastWordOf(s){ (String(s).match(/[А-Яа-яЁё][А-Яа-яЁё-]*|[A-Za-z]+/g) || []).slice(-1).forEach(hintOf); const m = String(s).toLowerCase().replace(/[’`]/g, "'").match(/[а-яё][а-яё-]*|[a-zà-öø-ÿ][a-zà-öø-ÿ'-]*/g); if (!m) return '';
+function lastWordOf(s){ s = noAd(s); (String(s).match(/[А-Яа-яЁё][А-Яа-яЁё-]*|[A-Za-z]+/g) || []).slice(-1).forEach(hintOf); const m = String(s).toLowerCase().replace(/[’`]/g, "'").match(/[а-яё][а-яё-]*|[a-zà-öø-ÿ][a-zà-öø-ÿ'-]*/g); if (!m) return '';
   const w = plain(m[m.length - 1].replace(/['-]+$/g, ''));
   // «ввысь мы», «знаешь ли»: короткое безударное слово само не рифмуется — звучит вместе с предыдущим
   if (CLITIC.has(w) && m.length > 1) { const p = plain(m[m.length - 2].replace(/['-]+$/g, '')); if (/^[а-яё]/.test(p) && p.length > 1 && !CLITIC.has(p) && !STOPW.has(p)) { const j = p + '-' + w; if (!HINTS.has(j)) HINTS.set(j, guessStress(p)); return j; } }
